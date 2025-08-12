@@ -377,14 +377,14 @@ export function Settings() {
 
           {/* Student Profile Management - Only for Admins and Teachers */}
           {canManageStudents && (
-            <motion.div
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl overflow-hidden border border-gray-200 dark:border-gray-700"
-            >
-              <div className="p-6">
-                <div className="flex items-center gap-3 mb-6">
-                  <div className="p-2 rounded-xl bg-red-100 dark:bg-red-900/30">
+          <motion.div
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl overflow-hidden border border-gray-200 dark:border-gray-700"
+          >
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-6">
+                <div className="p-2 rounded-xl bg-red-100 dark:bg-red-900/30">
                     <Users className="w-6 h-6 text-red-600 dark:text-red-400" />
                   </div>
                   <h3 className="text-xl font-semibold text-gray-900 dark:text-white">Student Profile Management</h3>
@@ -402,7 +402,7 @@ export function Settings() {
                       className="w-full pl-10 pr-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-red-500 focus:border-transparent transition-all"
                     />
                   </div>
-                </div>
+      </div>
 
                 {/* Students List */}
                 {loadingStudents ? (
@@ -436,11 +436,11 @@ export function Settings() {
                             ) : (
                               <div className="w-12 h-12 rounded-full bg-gray-200 dark:bg-gray-600 flex items-center justify-center">
                                 <User className="w-6 h-6 text-gray-400 dark:text-gray-500" />
-                              </div>
+            </div>
                             )}
-                            
+
                             {/* Photo Upload Button */}
-                            <input
+              <input
                               type="file"
                               ref={(el) => studentPhotoRefs.current[student.id] = el}
                               onChange={(e) => handleStudentPhotoUpload(student.id, e)}
@@ -477,13 +477,13 @@ export function Settings() {
                                 )}
                               </button>
                             )}
-                          </div>
+            </div>
 
                           {/* Student Info */}
                           <div className="flex-1">
                             {editingStudent === student.id ? (
                               <div className="flex items-center gap-2">
-                                <input
+              <input
                                   type="text"
                                   value={editingUsername}
                                   onChange={(e) => setEditingUsername(e.target.value)}
@@ -531,7 +531,7 @@ export function Settings() {
                             <p className="text-sm text-gray-500 dark:text-gray-400">
                               Student • {student.email || 'No email'}
                             </p>
-                          </div>
+            </div>
                         </motion.div>
                       ))}
                     
@@ -544,8 +544,8 @@ export function Settings() {
                     )}
                   </div>
                 )}
-              </div>
-            </motion.div>
+            </div>
+          </motion.div>
           )}
         </div>
 

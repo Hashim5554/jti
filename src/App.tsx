@@ -84,12 +84,12 @@ function PendingAccess() {
             </div>
           </div>
           
-          <button
+            <button 
             onClick={handleSignOut}
             className="w-full px-6 py-3 bg-gradient-to-r from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-600 text-gray-700 dark:text-gray-300 rounded-xl hover:from-gray-200 hover:to-gray-300 dark:hover:from-gray-600 dark:hover:to-gray-500 transition-all duration-200 font-medium shadow-sm hover:shadow-md"
-          >
-            Sign Out
-          </button>
+        >
+          Sign Out
+        </button>
         </div>
       </div>
     </div>
@@ -122,7 +122,7 @@ function ProtectedRoute({ children, requiredRole }: { children: React.ReactNode;
 
   // Check role requirements
   if (requiredRole && !requiredRole.includes(user.role)) {
-    return (
+  return (
       <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
         <div className="text-center">
           <div className="w-16 h-16 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -134,10 +134,10 @@ function ProtectedRoute({ children, requiredRole }: { children: React.ReactNode;
           <p className="text-gray-600 dark:text-gray-400">
             You don't have permission to access this page.
           </p>
-        </div>
       </div>
-    );
-  }
+    </div>
+  );
+}
 
   return <>{children}</>;
 }
@@ -206,7 +206,7 @@ function AppContent() {
     return <PendingAccess />;
   }
 
-  return (
+    return (
     <>
       <Routes>
         {/* Standalone routes without sidebar */}
@@ -214,24 +214,24 @@ function AppContent() {
         <Route path="/select-class" element={<ClassSelect />} />
         
         {/* Routes with sidebar */}
-        <Route path="/" element={<Layout />}>
-          <Route index element={<Home />} />
+      <Route path="/" element={<Layout />}>
+        <Route index element={<Home />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="classes" element={<Classes />} />
-          <Route path="subjects" element={<Subjects />} />
-          <Route path="subjects/:id" element={<SubjectDetail />} />
+        <Route path="subjects" element={<Subjects />} />
+        <Route path="subjects/:id" element={<SubjectDetail />} />
           <Route path="assignments" element={<Assignments />} />
           <Route path="announcements" element={<Announcements />} />
-          <Route path="library" element={<Library />} />
+        <Route path="library" element={<Library />} />
           <Route path="users" element={<ProtectedRoute requiredRole={['admin', 'ultra_admin']}><Users /></ProtectedRoute>} />
-          <Route path="settings" element={<Settings />} />
+        <Route path="settings" element={<Settings />} />
           <Route path="customize" element={<ProtectedRoute requiredRole={['admin', 'ultra_admin']}><Customize /></ProtectedRoute>} />
-          <Route path="custom/:path" element={<CustomPage />} />
+        <Route path="custom/:path" element={<CustomPage />} />
           <Route path="record-room" element={<ProtectedRoute requiredRole={['admin', 'ultra_admin', 'teacher', 'student']}><RecordRoom /></ProtectedRoute>} />
           <Route path="afternoon-clubs" element={<AfternoonClubs />} />
           <Route path="other" element={<Other />} />
-        </Route>
-      </Routes>
+      </Route>
+    </Routes>
     </>
   );
 }

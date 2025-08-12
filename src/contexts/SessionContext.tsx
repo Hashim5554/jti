@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, testDatabaseConnection } from '../lib/supabase';
 import type { Profile } from '../types';
 
 interface SessionContextType {
@@ -101,6 +101,16 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         
         if (session?.user) {
           console.log('SessionProvider: initial session user', session.user);
+          
+          // Run connection test for existing sessions to catch corruption
+          console.log('SessionProvider: Running connection test for existing session...');
+          try {
+            await testDatabaseConnection();
+            console.log('SessionProvider: Connection test completed successfully');
+          } catch (error) {
+            console.error('SessionProvider: Connection test failed:', error);
+          }
+          
           await loadUserProfile(session.user.id);
         } else {
           setUser(null);
@@ -134,6 +144,18 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       
       if (session?.user) {
         console.log('SessionProvider: auth state change user', session.user);
+        
+        // Run automatic connection test after login to prevent corruption
+        if (event === 'SIGNED_IN') {
+          console.log('SessionProvider: Running automatic connection test after login...');
+          try {
+            await testDatabaseConnection();
+            console.log('SessionProvider: Connection test completed successfully');
+          } catch (error) {
+            console.error('SessionProvider: Connection test failed:', error);
+          }
+        }
+        
         await loadUserProfile(session.user.id);
       } else {
         setUser(null);

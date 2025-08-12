@@ -105,18 +105,6 @@ interface PrivateDiscussion {
 
 const HERO_BG = '/Screenshot 2025-05-03 164632.png';
 
-function useParallax(offset = 0.4) {
-  const [parallax, setParallax] = useState(0);
-  useEffect(() => {
-    const handleScroll = () => {
-      setParallax(window.scrollY * offset);
-    };
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [offset]);
-  return parallax;
-}
-
 export function Home() {
   const navigate = useNavigate();
   console.log('Home component rendering'); // Debug log
@@ -185,10 +173,8 @@ export function Home() {
   const [deletingFile, setDeletingFile] = useState<string | null>(null);
   const [selectedClasses, setSelectedClasses] = useState<string[]>([]);
   const [recentActivity, setRecentActivity] = useState<any[]>([]);
-  const [isHeroHovered, setIsHeroHovered] = useState(false);
-  const [lightPos, setLightPos] = useState<{ x: number; y: number } | null>(null);
+
   const [showNewsModal, setShowNewsModal] = useState(false);
-  const parallax = useParallax(0.4);
   const [privateDiscussions, setPrivateDiscussions] = useState<PrivateDiscussion[]>([]);
 
   const months = [
@@ -1322,15 +1308,7 @@ export function Home() {
           <div
             className="relative z-10 w-full h-full overflow-hidden"
             style={{ height: '180px', minHeight: '160px', maxHeight: '380px', ...(window.innerWidth >= 768 ? { height: '380px' } : {}) }}
-            onMouseEnter={() => setIsHeroHovered(true)}
-            onMouseLeave={() => { setIsHeroHovered(false); setLightPos(null); }}
-            onMouseMove={e => {
-              const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-              setLightPos({
-                x: e.clientX - rect.left,
-                y: e.clientY - rect.top
-              });
-            }}
+
           >
             {/* Always-visible background image with dark gradient overlay */}
             <div
@@ -1338,48 +1316,11 @@ export function Home() {
               style={{
                 backgroundImage: `linear-gradient(90deg, rgba(30,30,30,0.82) 0%, rgba(30,30,30,0.5) 60%, rgba(30,30,30,0.2) 100%), url('${HERO_BG}')`,
                 backgroundSize: 'cover',
-                backgroundPosition: `center ${parallax}px`,
+                backgroundPosition: 'center center',
                 transition: 'background-position 0.4s cubic-bezier(.4,0,.2,1)',
               }}
             />
-            {/* Localized light effect on hover */}
-            {isHeroHovered && lightPos && (
-              <div className="absolute inset-0 pointer-events-none z-20" style={{ pointerEvents: 'none' }}>
-                {/* Dotted pattern only inside the light area using clipPath */}
-                <svg
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    top: 0,
-                    width: '100%',
-                    height: '100%',
-                    pointerEvents: 'none',
-                    zIndex: 1,
-                  }}
-                  width="100%"
-                  height="100%"
-                >
-                  <defs>
-                    <clipPath id="dotClip">
-                      <circle cx={lightPos.x} cy={lightPos.y} r="160" />
-                    </clipPath>
-                    <pattern id="dotPat" patternUnits="userSpaceOnUse" width="12" height="12">
-                      <circle cx="2" cy="2" r="1" fill="rgba(255,255,255,0.18)" />
-                    </pattern>
-                    <radialGradient id="lightGrad" cx={lightPos.x} cy={lightPos.y} r="320" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stopColor="rgba(255,100,100,0.32)" />
-                      <stop offset="25%" stopColor="rgba(255,100,100,0.15)" />
-                      <stop offset="56%" stopColor="rgba(255,255,255,0.08)" />
-                      <stop offset="100%" stopColor="transparent" />
-                    </radialGradient>
-                  </defs>
-                  {/* Dots clipped to the light area */}
-                  <rect x="0" y="0" width="100%" height="100%" fill="url(#dotPat)" clipPath="url(#dotClip)" />
-                  {/* Reddish radial light */}
-                  <rect x="0" y="0" width="100%" height="100%" fill="url(#lightGrad)" style={{mixBlendMode:'lighten'}} />
-                </svg>
-              </div>
-            )}
+
             {/* Left-aligned content */}
           <motion.div 
               initial={{ y: -30, opacity: 0 }}
