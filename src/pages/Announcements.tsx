@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { supabase, validateSession } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { useSession } from '../contexts/SessionContext';
 import { useTheme } from '../hooks/useTheme';
 import { markMessagesAsRead } from '../lib/messageTracking';
@@ -143,13 +143,7 @@ export function Announcements() {
           try {
       console.log('Loading announcements...');
       
-      // Validate session before making request
-      const sessionValid = await validateSession();
-      if (!sessionValid) {
-        console.error('Session validation failed, cannot load announcements');
-        setAnnouncements([]);
-        return;
-      }
+
       
       const { data, error } = await supabase
         .from('announcements')
@@ -195,13 +189,7 @@ export function Announcements() {
           try {
       console.log('Loading achievers...');
       
-      // Validate session before making request
-      const sessionValid = await validateSession();
-      if (!sessionValid) {
-        console.error('Session validation failed, cannot load achievers');
-        setAchievers([]);
-        return;
-      }
+
       
       const { data, error } = await supabase
         .from('achievers')

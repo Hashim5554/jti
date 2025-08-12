@@ -22,36 +22,117 @@ export const isNotFoundError = (error: any) => {
 export const testDatabaseConnection = async () => {
   console.log('=== DATABASE CONNECTION TEST ===');
   
-  try {
-    // Test 1: Basic connection
-    console.log('1. Testing basic connection...');
-    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-    console.log('Session:', session ? 'Valid' : 'No session');
-    console.log('Session error:', sessionError);
-    
-    // Test 2: Simple query
-    console.log('2. Testing simple query...');
-    const { data, error } = await supabase.from('profiles').select('count').limit(1);
-    console.log('Query result:', data);
-    console.log('Query error:', error);
-    
-    // Test 3: Check if tables exist
-    console.log('3. Testing table access...');
-    const tables = ['profiles', 'announcements', 'subjects', 'discussions', 'due_works'];
-    for (const table of tables) {
-      try {
-        const { error: tableError } = await supabase.from(table).select('count').limit(1);
-        console.log(`${table}: ${tableError ? 'ERROR - ' + tableError.message : 'OK'}`);
-      } catch (e) {
-        console.log(`${table}: ERROR - ${e}`);
-      }
-    }
-    
-    return true;
-  } catch (error) {
-    console.error('Database connection test failed:', error);
+  // Test 0: Check Supabase configuration
+  console.log('0. Checking Supabase configuration...');
+  console.log('Supabase URL:', supabaseUrl);
+  console.log('Supabase Anon Key length:', supabaseAnonKey ? supabaseAnonKey.length : 'MISSING');
+  console.log('Supabase client created:', !!supabase);
+  
+  // Check environment variables
+  console.log('Environment VITE_SUPABASE_URL:', import.meta.env.VITE_SUPABASE_URL);
+  console.log('Environment VITE_SUPABASE_ANON_KEY length:', import.meta.env.VITE_SUPABASE_ANON_KEY ? import.meta.env.VITE_SUPABASE_ANON_KEY.length : 'MISSING');
+  
+  if (!supabaseUrl || !supabaseAnonKey) {
+    console.error('ERROR: Missing Supabase configuration');
     return false;
   }
+  
+  // Test 1: Network connectivity
+  console.log('1. Testing network connectivity...');
+  try {
+    const networkPromise = fetch('https://httpbin.org/get', { 
+      method: 'GET',
+      mode: 'cors'
+    });
+    const timeoutPromise = new Promise<never>((_, reject) => 
+      setTimeout(() => reject(new Error('Network timeout after 5 seconds')), 5000)
+    );
+    
+    const response = await Promise.race([networkPromise, timeoutPromise]);
+    console.log('Network connectivity: OK');
+  } catch (error) {
+    console.error('Network connectivity failed:', error);
+    return false;
+  }
+  
+  // Test 2: Test Supabase endpoint reachability
+  console.log('2. Testing Supabase endpoint reachability...');
+  try {
+    const endpointPromise = fetch(`${supabaseUrl}/rest/v1/`, { 
+      method: 'GET',
+      headers: {
+        'apikey': supabaseAnonKey,
+        'Authorization': `Bearer ${supabaseAnonKey}`
+      }
+    });
+    const timeoutPromise = new Promise<never>((_, reject) => 
+      setTimeout(() => reject(new Error('Endpoint timeout after 10 seconds')), 10000)
+    );
+    
+    const response = await Promise.race([endpointPromise, timeoutPromise]);
+    console.log('Supabase endpoint reachable:', response.status);
+  } catch (error) {
+    console.error('Supabase endpoint test failed:', error);
+    return false;
+  }
+  
+  // Test 3: Basic connection with timeout
+  console.log('3. Testing basic connection...');
+  try {
+    const connectionPromise = supabase.auth.getSession();
+    const timeoutPromise = new Promise<never>((_, reject) => 
+      setTimeout(() => reject(new Error('Connection timeout after 10 seconds')), 10000)
+    );
+    
+    const result = await Promise.race([connectionPromise, timeoutPromise]);
+    const { data: { session }, error: sessionError } = result;
+    
+    console.log('Session:', session ? 'Valid' : 'No session');
+    console.log('Session error:', sessionError);
+  } catch (error) {
+    console.error('Connection test failed:', error);
+    return false;
+  }
+
+  // Test 4: Simple query with timeout
+  console.log('4. Testing simple query...');
+  try {
+    const queryPromise = supabase.from('profiles').select('count').limit(1);
+    const timeoutPromise = new Promise<never>((_, reject) => 
+      setTimeout(() => reject(new Error('Query timeout after 10 seconds')), 10000)
+    );
+    
+    const result = await Promise.race([queryPromise, timeoutPromise]);
+    const { data, error } = result;
+    
+    console.log('Query result:', data);
+    console.log('Query error:', error);
+  } catch (error) {
+    console.error('Query test failed:', error);
+    return false;
+  }
+
+  // Test 5: Check if tables exist with timeout
+  console.log('5. Testing table access...');
+  const tables = ['profiles', 'announcements', 'subjects', 'discussions', 'due_works'];
+  for (const table of tables) {
+    try {
+      const queryPromise = supabase.from(table).select('count').limit(1);
+      const timeoutPromise = new Promise<never>((_, reject) => 
+        setTimeout(() => reject(new Error(`${table} query timeout after 10 seconds`)), 10000)
+      );
+      
+      const result = await Promise.race([queryPromise, timeoutPromise]);
+      const { error: tableError } = result;
+      
+      console.log(`${table}: ${tableError ? 'ERROR - ' + tableError.message : 'OK'}`);
+    } catch (e) {
+      console.log(`${table}: ERROR - ${e}`);
+    }
+  }
+  
+  console.log('=== TEST COMPLETED ===');
+  return true;
 };
 
 // Simple database test function
