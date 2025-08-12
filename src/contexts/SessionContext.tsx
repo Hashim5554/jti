@@ -104,12 +104,15 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
           
           // Run connection test for existing sessions to catch corruption
           console.log('SessionProvider: Running connection test for existing session...');
-          try {
-            await testDatabaseConnection();
-            console.log('SessionProvider: Connection test completed successfully');
-          } catch (error) {
-            console.error('SessionProvider: Connection test failed:', error);
-          }
+          // Run connection test in background without blocking session load
+          setTimeout(async () => {
+            try {
+              await testDatabaseConnection();
+              console.log('SessionProvider: Connection test completed successfully');
+            } catch (error) {
+              console.error('SessionProvider: Connection test failed:', error);
+            }
+          }, 1000); // Wait 1 second after session load to run test
           
           await loadUserProfile(session.user.id);
         } else {
@@ -140,6 +143,9 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!mounted) return;
       
       console.log('SessionProvider: auth state change', event, session);
+      console.log('SessionProvider: event type:', event);
+      console.log('SessionProvider: session user:', session?.user?.id);
+      
       setSession(session);
       
       if (session?.user) {
@@ -148,19 +154,26 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         // Run automatic connection test after login to prevent corruption
         if (event === 'SIGNED_IN') {
           console.log('SessionProvider: Running automatic connection test after login...');
-          try {
-            await testDatabaseConnection();
-            console.log('SessionProvider: Connection test completed successfully');
-          } catch (error) {
-            console.error('SessionProvider: Connection test failed:', error);
-          }
+          // Run connection test in background without blocking login
+          setTimeout(async () => {
+            try {
+              await testDatabaseConnection();
+              console.log('SessionProvider: Connection test completed successfully');
+            } catch (error) {
+              console.error('SessionProvider: Connection test failed:', error);
+            }
+          }, 1000); // Wait 1 second after login to run test
         }
         
+        console.log('SessionProvider: About to load user profile...');
         await loadUserProfile(session.user.id);
+        console.log('SessionProvider: User profile loaded successfully');
       } else {
+        console.log('SessionProvider: No session user, setting user to null');
         setUser(null);
       }
       
+      console.log('SessionProvider: Setting loading to false');
       setLoading(false);
     });
 
