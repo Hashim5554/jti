@@ -36,9 +36,19 @@ export function Layout() {
   
   const signOut = async () => {
     try {
+      // Clear all local storage and session storage
+      localStorage.clear();
+      sessionStorage.clear();
+      
+      // Sign out from Supabase
       await supabase.auth.signOut();
+      
+      // Force redirect to login page
+      window.location.href = '/login';
     } catch (error) {
       console.error('Error signing out:', error);
+      // Even if there's an error, redirect to login
+      window.location.href = '/login';
     }
   };
   const navigate = useNavigate();
@@ -123,67 +133,69 @@ export function Layout() {
       console.log("Classes loaded:", classData.length);
       setClasses(classData);
       
-      // For students, automatically load their assigned class
-      if (user.role === 'student') {
-        console.log("Loading assigned class for student:", user.id);
-        const { data: assignmentData, error: assignmentError } = await supabase
-          .from('class_assignments')
-          .select('class_id')
-          .eq('user_id', user.id)
-          .single();
+      // Only set selectedClassId if it's not already set to prevent circular dependency
+      if (!selectedClassId) {
+        // For students, automatically load their assigned class
+        if (user.role === 'student') {
+          console.log("Loading assigned class for student:", user.id);
+          const { data: assignmentData, error: assignmentError } = await supabase
+            .from('class_assignments')
+            .select('class_id')
+            .eq('user_id', user.id)
+            .single();
 
-        if (assignmentError) {
-          console.error('Error loading class assignment:', assignmentError);
-          if (assignmentError.code === 'PGRST116') {
-            // No class assignment found for student
-            console.warn("No class assignment found for student:", user.id);
-            // You might want to show a message to the user here
+          if (assignmentError) {
+            console.error('Error loading class assignment:', assignmentError);
+            if (assignmentError.code === 'PGRST116') {
+              // No class assignment found for student
+              console.warn("No class assignment found for student:", user.id);
+            }
+          } else if (assignmentData) {
+            console.log("Student assigned to class:", assignmentData.class_id);
+            const assignedClass = classData.find(c => c.id === assignmentData.class_id);
+            if (assignedClass) {
+              console.log("Setting assigned class for student:", assignedClass.id);
+              setSelectedClassId(assignedClass.id);
+              localStorage.setItem('selectedClassId', assignedClass.id);
+              
+              // Navigate to home if we're on the select page
+              if (location.pathname === '/select-class') {
+                console.log("Navigating to home from select page");
+                navigate('/');
+              }
+              setIsClassLoading(false);
+              return; // Exit early for students
+            } else {
+              console.error("Assigned class not found in available classes");
+            }
           }
-        } else if (assignmentData) {
-          console.log("Student assigned to class:", assignmentData.class_id);
-          const assignedClass = classData.find(c => c.id === assignmentData.class_id);
-          if (assignedClass) {
-            console.log("Setting assigned class for student:", assignedClass.id);
-            setSelectedClassId(assignedClass.id);
-            localStorage.setItem('selectedClassId', assignedClass.id);
+        }
+        
+        // For non-students, use the stored class ID
+        const storedClassId = localStorage.getItem('selectedClassId');
+        console.log("Stored class ID:", storedClassId);
+        
+        if (storedClassId) {
+          const classExists = classData.some(c => c.id === storedClassId);
+          console.log("Class exists:", classExists);
+          
+          if (classExists) {
+            console.log("Setting selected class ID:", storedClassId);
+            setSelectedClassId(storedClassId);
             
             // Navigate to home if we're on the select page
             if (location.pathname === '/select-class') {
               console.log("Navigating to home from select page");
               navigate('/');
             }
-            setIsClassLoading(false);
-            return; // Exit early for students
           } else {
-            console.error("Assigned class not found in available classes");
-          }
-        }
-      }
-      
-      // For non-students, use the stored class ID
-      const storedClassId = localStorage.getItem('selectedClassId');
-      console.log("Stored class ID:", storedClassId);
-      
-      if (storedClassId) {
-        const classExists = classData.some(c => c.id === storedClassId);
-        console.log("Class exists:", classExists);
-        
-        if (classExists) {
-          console.log("Setting selected class ID:", storedClassId);
-          setSelectedClassId(storedClassId);
-          
-          // Navigate to home if we're on the select page
-          if (location.pathname === '/select-class') {
-            console.log("Navigating to home from select page");
-            navigate('/');
+            console.warn("Stored class ID not found in available classes");
+            // Class ID not found, clear it
+            localStorage.removeItem('selectedClassId');
           }
         } else {
-          console.warn("Stored class ID not found in available classes");
-          // Class ID not found, clear it
-          localStorage.removeItem('selectedClassId');
+          console.log("No stored class ID found");
         }
-      } else {
-        console.log("No stored class ID found");
       }
     } catch (error) {
       console.error('Error loading classes:', error);

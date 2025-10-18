@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
-
 import { supabase } from '../lib/supabase';
 import { useSession } from '../contexts/SessionContext';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -198,6 +197,10 @@ export function Home() {
     whileHover: { scale: 1.04, rotateY: 8, boxShadow: '0 12px 32px rgba(0,0,0,0.18)' },
   };
 
+  // Memoize expensive computations to prevent unnecessary re-renders
+  const memoizedUser = useMemo(() => user, [user?.id]);
+  const memoizedCurrentClass = useMemo(() => currentClass, [currentClass?.id]);
+
   const loadData = useCallback(async () => {
     console.log('Starting loadData'); // Debug log
     setLoading(true);
@@ -211,8 +214,8 @@ export function Home() {
           .rpc('get_announcements_with_profiles')
           .order('created_at', { ascending: false });
 
-        if (currentClass?.id && user?.role !== 'ultra_admin') {
-          announcementsQuery = announcementsQuery.eq('class_id', currentClass.id);
+        if (memoizedCurrentClass?.id && memoizedUser?.role !== 'ultra_admin') {
+          announcementsQuery = announcementsQuery.eq('class_id', memoizedCurrentClass.id);
         }
 
         const { data: announcementsData, error: announcementsError } = await announcementsQuery;
@@ -236,8 +239,8 @@ export function Home() {
           .rpc('get_discussions_with_profiles')
           .order('created_at', { ascending: false });
 
-        if (currentClass?.id) {
-          discussionsQuery = discussionsQuery.eq('class_id', currentClass.id);
+        if (memoizedCurrentClass?.id) {
+          discussionsQuery = discussionsQuery.eq('class_id', memoizedCurrentClass.id);
         }
 
         const { data: discussionsData, error: discussionsError } = await discussionsQuery;
@@ -297,28 +300,34 @@ export function Home() {
     } finally {
       setLoading(false);
     }
-  }, [currentClass?.id, user?.role]);
+  }, [memoizedUser?.id, memoizedCurrentClass?.id]); // Fixed: Use stable dependencies
 
   useEffect(() => {
     console.log('Initial useEffect running'); // Debug log
-    console.log('Current user:', user); // Debug log
-    console.log('Current class:', currentClass); // Debug log
+    console.log('Current user:', memoizedUser); // Debug log
+    console.log('Current class:', memoizedCurrentClass); // Debug log
 
-    // Start loading data
+    // Prevent multiple simultaneous data loading calls
+    if (loading) {
+      console.log('Already loading, skipping...');
+      return;
+    }
+
+    // Start loading data even without currentClass
     loadData();
     loadSubjects(); // Load subjects on mount
     
-    // Simple timeout to prevent infinite loading
+    // Timeout to guard truly stuck states (be generous to avoid false trips)
     const timeoutId = setTimeout(() => {
-      console.log('Loading timeout reached'); // Debug log
+      console.log('Loading timeout reached');
       setLoading(false);
-    }, 5000); // 5 second timeout
+    }, 15000); // 15 seconds
     
     return () => {
       console.log('Cleanup running'); // Debug log
       clearTimeout(timeoutId);
     };
-  }, [currentClass?.id, user?.role]); // Stable dependencies
+  }, [memoizedUser?.id]); // Only depend on user ID, not currentClass
 
   // Load subjects when needed
   const loadSubjects = async () => {
@@ -339,15 +348,15 @@ export function Home() {
   };
 
   const handlePostDiscussion = async () => {
-    if (!newDiscussion.trim() || !user?.id || !currentClass?.id) return;
+    if (!newDiscussion.trim() || !memoizedUser?.id || !memoizedCurrentClass?.id) return;
 
     try {
       const { data, error } = await supabase
         .from('discussions')
         .insert([{
           content: newDiscussion,
-          created_by: user.id,
-          class_id: currentClass.id
+          created_by: memoizedUser.id,
+          class_id: memoizedCurrentClass.id
         }])
         .select(`
           *,
@@ -382,8 +391,8 @@ export function Home() {
           
           // Filter by class if one is selected and user is not admin
           let filteredWorks = data || [];
-          if (currentClass?.id && user?.role !== 'ultra_admin') {
-            filteredWorks = filteredWorks.filter((work: {class_id: string}) => work.class_id === currentClass.id);
+          if (memoizedCurrentClass?.id && memoizedUser?.role !== 'ultra_admin') {
+            filteredWorks = filteredWorks.filter((work: {class_id: string}) => work.class_id === memoizedCurrentClass.id);
           }
 
           setDueWorks(filteredWorks);
@@ -418,8 +427,8 @@ export function Home() {
 
         // Filter by class if one is selected and user is not admin
         let filteredWorks = transformedData;
-        if (currentClass?.id && user?.role !== 'ultra_admin') {
-          filteredWorks = filteredWorks.filter(work => work.class_id === currentClass.id);
+        if (memoizedCurrentClass?.id && memoizedUser?.role !== 'ultra_admin') {
+          filteredWorks = filteredWorks.filter(work => work.class_id === memoizedCurrentClass.id);
         }
 
         setDueWorks(filteredWorks);
@@ -458,7 +467,7 @@ export function Home() {
             due_date: newDueWork.due_date,
             subject_id: newDueWork.subject_id,
             class_id: classId,
-            created_by: user?.id
+            created_by: memoizedUser?.id
           }])
           .select();
 
@@ -497,7 +506,7 @@ export function Home() {
 
   // Handle delete due work
   const handleDeleteDueWork = async (dueWorkId: string) => {
-    if (!user) return;
+    if (!memoizedUser) return;
     
     try {
       console.log('Deleting due work:', dueWorkId);
@@ -557,12 +566,12 @@ export function Home() {
 
   // Update the handleDeleteNews function with more detailed logging
   const handleDeleteNews = async (newsId: string) => {
-    if (!user) {
+    if (!memoizedUser) {
       console.error('No user found');
       return;
     }
 
-    if (user.role !== 'admin' && user.role !== 'ultra_admin') {
+    if (memoizedUser.role !== 'admin' && memoizedUser.role !== 'ultra_admin') {
       console.error('User does not have permission to delete news');
       return;
     }
@@ -602,12 +611,12 @@ export function Home() {
   const handleCreateNews = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!user) {
+    if (!memoizedUser) {
       setError('You must be logged in to create news');
       return;
     }
 
-    if (user.role !== 'admin' && user.role !== 'ultra_admin' && user.role !== 'teacher') {
+    if (memoizedUser.role !== 'admin' && memoizedUser.role !== 'ultra_admin' && memoizedUser.role !== 'teacher') {
       setError('You do not have permission to create news');
       return;
     }
@@ -624,7 +633,7 @@ export function Home() {
         .insert([{
           title: newNewsTitle.trim(), 
           content: newNewsContent.trim(), 
-          created_by: user.id,
+          created_by: memoizedUser.id,
           is_deleted: false,
           created_at: new Date().toISOString()
         }])
@@ -685,40 +694,40 @@ export function Home() {
     // Initial fetch
     fetchNews();
 
-    // Set up real-time subscription
-    const channel = supabase.channel('news_changes')
-      .on('postgres_changes', 
-        { 
-          event: '*', 
-          schema: 'public', 
-          table: 'news' 
-        }, 
-        async (payload) => {
-          console.log('Realtime news change detected:', payload);
+    // Temporarily disabled real-time subscription to fix infinite loading
+    // const channel = supabase.channel('news_changes')
+    //   .on('postgres_changes', 
+    //     { 
+    //       event: '*', 
+    //       schema: 'public', 
+    //       table: 'news' 
+    //     }, 
+    //     async (payload) => {
+    //       console.log('Realtime news change detected:', payload);
           
-          if (payload.eventType === 'DELETE') {
-            // For deletions, remove from state
-            setNews((prevNews) => prevNews.filter((n) => n.id !== payload.old.id));
-            localStorage.removeItem('cachedNews');
-          } else if (payload.eventType === 'INSERT') {
-            // For new items, add to state
-            setNews((prevNews) => [payload.new, ...prevNews]);
-            localStorage.removeItem('cachedNews');
-          } else if (payload.eventType === 'UPDATE') {
-            // For updates, update the item in state
-            setNews((prevNews) => {
-              const updatedNews = prevNews.map((n) => (n.id === payload.new.id ? payload.new : n));
-              return updatedNews as NewsItem[];
-            });
-            localStorage.removeItem('cachedNews');
-          }
-        }
-      )
-      .subscribe();
+    //       if (payload.eventType === 'DELETE') {
+    //         // For deletions, remove from state
+    //         setNews((prevNews) => prevNews.filter((n) => n.id !== payload.old.id));
+    //         localStorage.removeItem('cachedNews');
+    //       } else if (payload.eventType === 'INSERT') {
+    //         // For new items, add to state
+    //         setNews((prevNews) => [payload.new, ...prevNews]);
+    //         localStorage.removeItem('cachedNews');
+    //       } else if (payload.eventType === 'UPDATE') {
+    //         // For updates, update the item in state
+    //         setNews((prevNews) => {
+    //           const updatedNews = prevNews.map((n) => (n.id === payload.new.id ? payload.new : n));
+    //           return updatedNews as NewsItem[];
+    //         });
+    //         localStorage.removeItem('cachedNews');
+    //       }
+    //     }
+    //   )
+    //   .subscribe();
 
-    return () => {
-      channel.unsubscribe();
-    };
+    // return () => {
+    //   channel.unsubscribe();
+    // };
   }, []);
 
   // Update the recentNews filter with logging
@@ -767,7 +776,8 @@ export function Home() {
       const { data, error } = await supabase
         .from('profiles')
         .select('id, username, role')
-        .neq('id', user?.id);
+        .neq('id', memoizedUser?.id)
+        .neq('role', 'pending'); // Exclude pending users
 
       if (error) throw error;
       if (data) {
@@ -851,7 +861,7 @@ export function Home() {
 
   // Handle file upload
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, month: string) => {
-    if (!e.target.files?.length || !user) return;
+    if (!e.target.files?.length || !memoizedUser) return;
 
     const file = e.target.files[0];
     setUploadingFile(true);
@@ -880,7 +890,7 @@ export function Home() {
 
       // Upload file to storage
       const fileExt = file.name.split('.').pop();
-      const fileName = `${month}/${user.id}-${Date.now()}.${fileExt}`;
+      const fileName = `${month}/${memoizedUser.id}-${Date.now()}.${fileExt}`;
       
       console.log('Uploading file to storage:', fileName);
       const { data: uploadData, error: uploadError } = await supabase.storage
@@ -908,7 +918,7 @@ export function Home() {
           name: file.name,
           url: uploadData.path,
           month: month,
-          created_by: user.id,
+          created_by: memoizedUser.id,
           uploaded_at: new Date().toISOString()
         }]);
 
@@ -941,7 +951,7 @@ export function Home() {
 
   // Handle file delete
   const handleFileDelete = async (fileId: string, fileUrl: string) => {
-    if (!user) return;
+    if (!memoizedUser) return;
     setDeletingFile(fileId);
 
     try {
@@ -986,7 +996,7 @@ export function Home() {
   };
 
   const handleMoveToOldNews = async (newsId: string) => {
-    if (!user || (user.role !== 'admin' && user.role !== 'ultra_admin')) return;
+    if (!memoizedUser || (memoizedUser.role !== 'admin' && memoizedUser.role !== 'ultra_admin')) return;
 
     try {
       // Update the news item's created_at to make it appear in old news
@@ -1010,7 +1020,7 @@ export function Home() {
   };
 
   const handleMoveToRecentNews = async (newsId: string) => {
-    if (!user || (user.role !== 'admin' && user.role !== 'ultra_admin')) return;
+    if (!memoizedUser || (memoizedUser.role !== 'admin' && memoizedUser.role !== 'ultra_admin')) return;
 
     try {
       // Update the news item's created_at to make it appear in recent news
@@ -1034,12 +1044,12 @@ export function Home() {
   };
 
   const loadDiscussions = async () => {
-    if (!currentClass?.id) return;
+    if (!memoizedCurrentClass?.id) return;
     
     try {
       const { data, error } = await supabase
         .rpc('get_discussions_with_profiles')
-        .eq('class_id', currentClass.id)
+        .eq('class_id', memoizedCurrentClass.id)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -1050,20 +1060,20 @@ export function Home() {
   };
 
   const loadPrivateDiscussions = async () => {
-    if (!selectedUser?.id || !user?.id) return;
+    if (!selectedUser?.id || !memoizedUser?.id) return;
     
     try {
       const { data, error } = await supabase
         .rpc('get_private_discussions_with_profiles')
-        .or(`created_by.eq.${user.id},recipient_id.eq.${user.id}`)
+        .or(`created_by.eq.${memoizedUser.id},recipient_id.eq.${memoizedUser.id}`)
         .order('created_at', { ascending: true });
 
       if (error) throw error;
       
       // Filter messages to only show those between the current user and selected user
       const filteredData = data?.filter(d => 
-        (d.created_by === user.id && d.recipient_id === selectedUser.id) ||
-        (d.created_by === selectedUser.id && d.recipient_id === user.id)
+        (d.created_by === memoizedUser.id && d.recipient_id === selectedUser.id) ||
+        (d.created_by === selectedUser.id && d.recipient_id === memoizedUser.id)
       ) || [];
       
       setPrivateDiscussions(filteredData);
@@ -1073,11 +1083,11 @@ export function Home() {
   };
 
   const handleSendMessage = async () => {
-    if (!newMessage.trim() || !user?.id || !currentClass?.id) {
+    if (!newMessage.trim() || !memoizedUser?.id || !memoizedCurrentClass?.id) {
       console.log('Missing required data for open discussion:', { 
         hasMessage: !!newMessage.trim(), 
-        hasUserId: !!user?.id, 
-        hasClassId: !!currentClass?.id 
+        hasUserId: !!memoizedUser?.id, 
+        hasClassId: !!memoizedCurrentClass?.id 
       });
       return;
     }
@@ -1088,8 +1098,8 @@ export function Home() {
         .from('discussions')
         .insert([{
           content: newMessage,
-          created_by: user.id,
-          class_id: currentClass.id
+          created_by: memoizedUser.id,
+          class_id: memoizedCurrentClass.id
         }])
         .select();
 
@@ -1151,14 +1161,14 @@ export function Home() {
     console.log('handleSendPrivateMessage called'); // Debug log
     console.log('Attempting to send private message:', { 
       newMessage, 
-      userId: user?.id, 
+      userId: memoizedUser?.id, 
       recipientId: selectedUser?.id
     });
     
-    if (!newMessage.trim() || !user?.id || !selectedUser?.id) {
+    if (!newMessage.trim() || !memoizedUser?.id || !selectedUser?.id) {
       console.log('Missing required data for private discussion:', { 
         hasMessage: !!newMessage.trim(), 
-        hasUserId: !!user?.id, 
+        hasUserId: !!memoizedUser?.id, 
         hasRecipientId: !!selectedUser?.id
       });
       return;
@@ -1170,7 +1180,7 @@ export function Home() {
         .from('private_discussions')
         .insert([{
           content: newMessage,
-          created_by: user.id,
+          created_by: memoizedUser.id,
           recipient_id: selectedUser.id,
           class_id: null // Allow private messages without class restriction
         }])
@@ -1211,10 +1221,11 @@ export function Home() {
 
   // Mark announcements as read when component mounts (user visits home page)
   useEffect(() => {
-    if (user) {
-      markMessagesAsRead('announcements');
+    if (memoizedUser) {
+      // Removed automatic marking as read - let user view announcements in notifications modal
+      // markMessagesAsRead('announcements');
     }
-  }, [user]);
+  }, [memoizedUser]);
 
   // Add error boundary
   if (error) {
@@ -1253,16 +1264,16 @@ export function Home() {
   }
 
   // Add a check for required data
-  if (!user || !currentClass) {
-    console.log('Missing required data:', { user, currentClass }); // Debug log
+  if (!memoizedUser || !memoizedCurrentClass) {
+    console.log('Missing required data:', { memoizedUser, memoizedCurrentClass }); // Debug log
     
     // Show different messages based on the situation
     let message = "Missing required data. Please try logging in again.";
     let actionText = "Go to Login";
     let action = () => navigate('/login');
     
-    if (user && !currentClass) {
-      if (user.role === 'student') {
+    if (memoizedUser && !memoizedCurrentClass) {
+      if (memoizedUser.role === 'student') {
         message = "Your class information is being loaded. Please wait a moment...";
         actionText = "Refresh Page";
         action = () => window.location.reload();
@@ -1281,7 +1292,7 @@ export function Home() {
       >
         <div className="card p-8 max-w-md">
           <div className="text-center">
-            {user && !currentClass && user.role === 'student' ? (
+            {memoizedUser && !memoizedCurrentClass && memoizedUser.role === 'student' ? (
               <Loader2 className="h-8 w-8 animate-spin text-red-600 mx-auto mb-4" />
             ) : (
               <div className="w-8 h-8 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
@@ -1301,42 +1312,39 @@ export function Home() {
   console.log('Rendering main content'); // Debug log
   return (
     <div className="min-h-screen bg-white dark:bg-[#181929] flex items-center justify-center py-2 sm:py-6 px-1 sm:px-2 md:py-10 md:px-0 transition-colors duration-300">
-
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="w-full max-w-7xl bg-gradient-to-br from-red-700 to-red-900 rounded-[24px] sm:rounded-[40px] md:rounded-[48px] shadow-2xl p-2 sm:p-4 md:p-12 lg:p-16 overflow-hidden">
-        {/* 3D Hero Section with Parallax and Light Hover */}
+        {/* Simple Hero Section */}
         <div className="w-full mb-4 sm:mb-12 md:mb-16">
           <div
             className="relative z-10 w-full h-full overflow-hidden"
             style={{ height: '180px', minHeight: '160px', maxHeight: '380px', ...(window.innerWidth >= 768 ? { height: '380px' } : {}) }}
-
           >
-            {/* Always-visible background image with dark gradient overlay */}
+            {/* Background image */}
             <div
               className="absolute inset-0 w-full h-full z-0 rounded-[32px] sm:rounded-[40px] overflow-hidden"
               style={{
-                backgroundImage: `linear-gradient(90deg, rgba(30,30,30,0.82) 0%, rgba(30,30,30,0.5) 60%, rgba(30,30,30,0.2) 100%), url('${HERO_BG}')`,
+                backgroundImage: `url('/Screenshot 2025-05-03 164632.png')`,
                 backgroundSize: 'cover',
                 backgroundPosition: 'center center',
-                transition: 'background-position 0.4s cubic-bezier(.4,0,.2,1)',
               }}
             />
 
-            {/* Left-aligned content */}
-          <motion.div 
+            {/* Content */}
+            <motion.div 
               initial={{ y: -30, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
+              animate={{ y: 0, opacity: 1 }}
               transition={{ delay: 0.2, duration: 0.7 }}
               className="relative z-20 flex flex-col justify-center h-full px-3 sm:px-8 md:px-10 py-4 sm:py-10 md:py-12"
             >
               <h1 className="text-xl xs:text-2xl sm:text-4xl md:text-5xl font-extrabold text-white mb-1 sm:mb-2 drop-shadow-2xl tracking-tight text-left">Welcome to LGS JTi Learning Management System</h1>
-              {currentClass && (
+              {memoizedCurrentClass && (
                 <div className="text-sm sm:text-lg text-white/90 font-semibold mb-1 sm:mb-2 text-left">
-                  Grade {currentClass.grade} - {currentClass.section}
+                  Grade {memoizedCurrentClass.grade} - {memoizedCurrentClass.section}
                 </div>
               )}
               <p className="text-sm xs:text-base sm:text-xl md:text-2xl text-white/90 mb-2 sm:mb-6 md:mb-8 font-medium drop-shadow-lg text-left">Your Learning Dashboard</p>
-          </motion.div>
-        </div>
+            </motion.div>
+          </div>
         </div>
 
       {/* Main Content Grid */}
@@ -1391,7 +1399,7 @@ export function Home() {
                             <span className="ml-auto text-xs text-gray-500 dark:text-gray-400 bg-white/40 dark:bg-gray-800/40 px-1.5 sm:px-2 py-0.5 rounded-full">
                               {new Date(n.created_at).toLocaleDateString()}
                             </span>
-                        {(user?.role === 'admin' || user?.role === 'ultra_admin') && (
+                        {(memoizedUser?.role === 'admin' || memoizedUser?.role === 'ultra_admin') && (
                               <div className="flex items-center gap-1 sm:gap-2">
                           <button
                                   onClick={() => handleMoveToOldNews(n.id)}
@@ -1430,7 +1438,7 @@ export function Home() {
                   )}
                   <div className="flex justify-between items-center mt-4 sm:mt-8">
                     <button onClick={() => setShowOldNews(true)} className="text-xs sm:text-sm text-red-700 dark:text-red-300 hover:underline font-semibold">View Old News</button>
-                    {(user?.role === 'admin' || user?.role === 'ultra_admin' || user?.role === 'teacher') && (
+                    {(memoizedUser?.role === 'admin' || memoizedUser?.role === 'ultra_admin' || memoizedUser?.role === 'teacher') && (
                       <button onClick={() => setIsCreateNewsModalOpen(true)} className="fixed bottom-6 sm:bottom-8 right-6 sm:right-8 z-50 bg-gradient-to-br from-red-600 to-red-800 text-white rounded-full shadow-lg w-12 h-12 sm:w-16 sm:h-16 flex items-center justify-center text-xl sm:text-2xl hover:scale-105 transition-transform duration-200 focus:outline-none focus:ring-4 focus:ring-red-400">
                         <span className="sr-only">Create News</span>
                         <Plus className="w-5 h-5 sm:w-6 sm:h-6" />
@@ -1445,7 +1453,7 @@ export function Home() {
             <motion.div variants={cardVariants} initial="initial" animate="animate" whileHover="whileHover" className="bg-white/90 dark:bg-gray-900/80 rounded-2xl sm:rounded-3xl shadow-xl p-4 sm:p-6 border border-white/30 dark:border-gray-800/40">
               <div className="flex items-center justify-between mb-4 sm:mb-6">
                 <h2 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white">Due Works</h2>
-                {(user?.role === 'admin' || user?.role === 'ultra_admin' || user?.role === 'teacher') && (
+                {(memoizedUser?.role === 'admin' || memoizedUser?.role === 'ultra_admin' || memoizedUser?.role === 'teacher') && (
                   <button
                     onClick={() => {
                       setShowCreateDueWorkModal(true);
@@ -1493,7 +1501,7 @@ export function Home() {
                       <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400">{work.subject_name}</p>
                       <p className="text-xs sm:text-sm text-red-600 dark:text-red-400 font-medium">{getTimeLeft(work.due_date)}</p>
                     </div>
-                    {(user?.id === work.created_by || user?.role === 'admin' || user?.role === 'ultra_admin' || user?.role === 'teacher') && (
+                    {(memoizedUser?.id === work.created_by || memoizedUser?.role === 'admin' || memoizedUser?.role === 'ultra_admin' || memoizedUser?.role === 'teacher') && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -1586,7 +1594,7 @@ export function Home() {
               
               <div className="flex items-center justify-between mb-4 sm:mb-6">
                 <h3 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">Due Works</h3>
-                {(user?.role === 'admin' || user?.role === 'ultra_admin' || user?.role === 'teacher') && (
+                {(memoizedUser?.role === 'admin' || memoizedUser?.role === 'ultra_admin' || memoizedUser?.role === 'teacher') && (
             <button
                     onClick={() => {
                       setShowCreateDueWorkModal(true);
@@ -1976,10 +1984,10 @@ export function Home() {
                                     </div>
                                     <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">{discussion.content}</p>
                                   </div>
-                                  {(user?.id === discussion.created_by || 
-                                    user?.role === 'admin' || 
-                                    user?.role === 'ultra_admin' || 
-                                    user?.role === 'teacher') && (
+                                  {(memoizedUser?.id === discussion.created_by || 
+                                    memoizedUser?.role === 'admin' || 
+                                    memoizedUser?.role === 'ultra_admin' || 
+                                    memoizedUser?.role === 'teacher') && (
                                     <button
                                       onClick={() => handleDeletePrivateMessage(discussion.id)}
                                       className="p-1 text-gray-400 hover:text-red-500 transition-colors"
@@ -2057,10 +2065,10 @@ export function Home() {
                               </div>
                               <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">{discussion.content}</p>
                             </div>
-                            {(user?.id === discussion.created_by || 
-                              user?.role === 'admin' || 
-                              user?.role === 'ultra_admin' || 
-                              user?.role === 'teacher') && (
+                            {(memoizedUser?.id === discussion.created_by || 
+                              memoizedUser?.role === 'admin' || 
+                              memoizedUser?.role === 'ultra_admin' || 
+                              memoizedUser?.role === 'teacher') && (
                               <button
                                 onClick={() => handleDeleteMessage(discussion.id)}
                                 className="p-1 text-gray-400 hover:text-red-500 transition-colors"
@@ -2157,7 +2165,7 @@ export function Home() {
                       <h4 className="text-base sm:text-xl font-semibold text-gray-900 dark:text-white">
                         {months.find(m => m.value === selectedMonth)?.name} Files
                       </h4>
-                      {(user?.role === 'admin' || user?.role === 'ultra_admin' || user?.role === 'teacher') && (
+                      {(memoizedUser?.role === 'admin' || memoizedUser?.role === 'ultra_admin' || memoizedUser?.role === 'teacher') && (
                         <label className="relative">
                           <input
                             type="file"
@@ -2209,7 +2217,7 @@ export function Home() {
                               >
                                 <Download className="w-3 h-3 sm:w-4 sm:h-4 text-gray-600 dark:text-gray-400" />
                               </a>
-                              {(user?.role === 'admin' || user?.role === 'ultra_admin' || user?.role === 'teacher') && (
+                              {(memoizedUser?.role === 'admin' || memoizedUser?.role === 'ultra_admin' || memoizedUser?.role === 'teacher') && (
                 <button
                                   onClick={() => handleFileDelete(file.id, file.url)}
                                   disabled={deletingFile === file.id}
@@ -2367,7 +2375,7 @@ export function Home() {
                       </div>
 
                       {/* Admin Actions */}
-                      {(user?.role === 'admin' || user?.role === 'ultra_admin') && (
+                      {(memoizedUser?.role === 'admin' || memoizedUser?.role === 'ultra_admin') && (
                         <div className="flex items-center gap-2 mt-4 pt-4 border-t border-gray-200/50 dark:border-gray-700/50">
                           <button
                             onClick={() => handleMoveToRecentNews(n.id)}
@@ -2433,6 +2441,8 @@ export function Home() {
         </div>,
         document.body
       )}
+
+
     </div>
   );
 }

@@ -194,7 +194,7 @@ export function RecordRoom() {
       fetchClassesData();
       loadSubjects();
     } else {
-      // For students, load their own data
+      // For students, load their own data (which now includes subjects)
       loadStudentData();
     }
   }, [isAdmin, user]);
@@ -240,9 +240,16 @@ export function RecordRoom() {
 
   const loadSubjects = async () => {
     try {
+      if (!selectedClass) {
+        setSubjects([]);
+        return;
+      }
+
+      // Get subjects directly for the selected class
       const { data } = await supabase
         .from('subjects')
         .select('*')
+        .eq('class_id', selectedClass)
         .order('name');
       
       if (data) setSubjects(data);
@@ -278,10 +285,12 @@ export function RecordRoom() {
             id,
             username,
             email,
-            photo_url
+            photo_url,
+            role
           )
         `)
-        .eq('class_id', selectedClass);
+        .eq('class_id', selectedClass)
+        .eq('profiles.role', 'student'); // Only load students, not teachers or other roles
       
       clearTimeout(timeoutId);
       
@@ -315,6 +324,27 @@ export function RecordRoom() {
     
     setLoading(true);
     try {
+      // First, get the student's assigned class
+      const { data: classAssignment } = await supabase
+        .from('class_assignments')
+        .select('class_id')
+        .eq('user_id', user.id)
+        .single();
+      
+      if (classAssignment) {
+        // Set the selected class for the student
+        setSelectedClass(classAssignment.class_id);
+        
+        // Load subjects directly for the student's class
+        const { data: subjectsData } = await supabase
+          .from('subjects')
+          .select('*')
+          .eq('class_id', classAssignment.class_id)
+          .order('name');
+        
+        if (subjectsData) setSubjects(subjectsData);
+      }
+
       // Load student's results
       const { data: resultsData } = await supabase
         .from('results')
@@ -364,10 +394,11 @@ export function RecordRoom() {
           .from('results')
           .select(`
             *,
-            profiles:student_id (username),
+            profiles:student_id (username, role),
             subjects(name)
           `)
           .eq('class_id', selectedClass)
+          .eq('profiles.role', 'student') // Only load results for students
           .order('test_date', { ascending: false });
         
         if (error) throw error;
@@ -379,10 +410,11 @@ export function RecordRoom() {
           .from('attendance')
           .select(`
             *,
-            profiles:student_id (username)
+            profiles:student_id (username, role)
           `)
           .eq('class_id', selectedClass)
           .eq('type', 'school')
+          .eq('profiles.role', 'student') // Only load attendance for students
           .order('date', { ascending: false });
         
         if (error) throw error;
@@ -394,9 +426,10 @@ export function RecordRoom() {
           .from('discipline')
           .select(`
             *,
-            profiles:student_id (username)
+            profiles:student_id (username, role)
           `)
           .eq('class_id', selectedClass)
+          .eq('profiles.role', 'student') // Only load discipline records for students
           .order('date', { ascending: false });
         
         if (error) throw error;

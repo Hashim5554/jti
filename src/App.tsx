@@ -22,6 +22,7 @@ import AfternoonClubs from './pages/AfternoonClubs';
 import { Other } from './pages/Other';
 import { loadClasses } from './utils/classUtils';
 import { Clock, AlertTriangle } from 'lucide-react';
+import { ConnectionWatchdog } from './components/ConnectionWatchdog';
 
 
 // Pending Access Component
@@ -79,7 +80,7 @@ function PendingAccess() {
         <div className="space-y-4">
           <div className="bg-gray-50 dark:bg-gray-700/50 rounded-xl p-4">
             <div className="text-sm text-gray-600 dark:text-gray-300 space-y-1">
-              <p><span className="font-semibold text-gray-700 dark:text-gray-200">Email:</span> {user?.email || 'N/A'}</p>
+              <p><span className="font-semibold text-gray-700 dark:text-gray-200">Email:</span> {(user as any)?.email || 'N/A'}</p>
               <p><span className="font-semibold text-gray-700 dark:text-gray-200">Username:</span> {user?.username}</p>
             </div>
           </div>
@@ -158,6 +159,15 @@ function AppContent() {
         }
         if (classesData) {
           setClasses(classesData);
+          
+          // Set current class immediately after loading classes to prevent circular dependency
+          const savedClassId = localStorage.getItem('selectedClassId');
+          if (savedClassId) {
+            const savedClass = classesData.find(cls => cls.id === savedClassId);
+            if (savedClass) {
+              setCurrentClass(savedClass);
+            }
+          }
         }
       } catch (err) {
         console.error('Error in loadClassesData:', err);
@@ -165,17 +175,18 @@ function AppContent() {
     };
 
     loadClassesData();
-  }, []);
+  }, []); // Only run once on mount
 
-  useEffect(() => {
-    const savedClassId = localStorage.getItem('selectedClassId');
-    if (savedClassId && classes.length > 0) {
-      const savedClass = classes.find(cls => cls.id === savedClassId);
-      if (savedClass) {
-        setCurrentClass(savedClass);
-      }
-    }
-  }, [classes]);
+  // Remove the second useEffect that was causing circular dependency
+  // useEffect(() => {
+  //   const savedClassId = localStorage.getItem('selectedClassId');
+  //   if (savedClassId && classes.length > 0) {
+  //     const savedClass = classes.find(cls => cls.id === savedClassId);
+  //     if (savedClass) {
+  //       setCurrentClass(savedClass);
+  //     }
+  //   }
+  // }, [classes]);
 
   const handleClassChange = (selectedClass: any) => {
     setCurrentClass(selectedClass);
@@ -205,9 +216,11 @@ function AppContent() {
   if (user?.role === 'pending') {
     return <PendingAccess />;
   }
-
+  
     return (
     <>
+      {/* Temporarily disabled ConnectionWatchdog to fix infinite loading */}
+      {/* <ConnectionWatchdog /> */}
       <Routes>
         {/* Standalone routes without sidebar */}
         <Route path="/class-select" element={<ClassSelect />} />

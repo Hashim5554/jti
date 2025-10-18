@@ -13,6 +13,7 @@ export function Other() {
         const { data, error } = await supabase
           .from('profiles')
           .select('*')
+          .neq('role', 'pending') // Exclude pending users
           .limit(10);
         
         if (error) throw error;

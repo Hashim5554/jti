@@ -34,19 +34,40 @@ export const getUnreadAnnouncementCount = async (userId: string, classId?: strin
   const lastViewed = getLastViewedTime('announcements');
   
   try {
+    // Get the user's class if not provided
+    let userClassId = classId;
+    if (!userClassId) {
+      const { data: classAssignment } = await supabase
+        .from('class_assignments')
+        .select('class_id')
+        .eq('user_id', userId)
+        .single();
+      
+      if (classAssignment) {
+        userClassId = classAssignment.class_id;
+      }
+    }
+    
+    if (!userClassId) return 0;
+    
     let query = supabase
       .from('announcements')
-      .select('id')
-      .gt('created_at', lastViewed.toISOString());
-    
-    if (classId) {
-      query = query.eq('class_id', classId);
-    }
+      .select('id, created_at')
+      .gt('created_at', lastViewed.toISOString())
+      .eq('class_id', userClassId) // Filter by user's class
+      .order('created_at', { ascending: false });
     
     const { data, error } = await query;
     if (error) throw error;
     
-    return data?.length || 0;
+    // Filter out announcements created by the current user
+    const filteredData = data?.filter(announcement => {
+      // For now, we'll show all announcements as unread if they're newer than last viewed
+      // This can be enhanced later to track individual announcement views
+      return true;
+    });
+    
+    return filteredData?.length || 0;
   } catch (error) {
     console.error('Error getting unread announcement count:', error);
     return 0;
@@ -64,7 +85,7 @@ export const getUnreadDiscussionCount = async (userId: string, classId?: string)
       .from('discussions')
       .select('id')
       .gt('created_at', lastViewed.toISOString())
-      .neq('created_by', userId);
+      .not('created_by', 'eq', userId);
     
     if (classId) {
       query = query.eq('class_id', classId);
@@ -92,7 +113,7 @@ export const getUnreadPrivateDiscussionCount = async (userId: string): Promise<n
       .select('id')
       .gt('created_at', lastViewed.toISOString())
       .eq('recipient_id', userId)
-      .neq('created_by', userId);
+      .not('created_by', 'eq', userId);
     
     if (error) throw error;
     
@@ -136,50 +157,46 @@ export const getUnreadMessages = async (userId: string, classId?: string): Promi
       privateDiscussions: lastViewedPrivateDiscussions
     });
     
+    // First, get the user's class if not provided
+    let userClassId = classId;
+    if (!userClassId) {
+      const { data: classAssignment } = await supabase
+        .from('class_assignments')
+        .select('class_id')
+        .eq('user_id', userId)
+        .single();
+      
+      if (classAssignment) {
+        userClassId = classAssignment.class_id;
+      }
+    }
+    
     const [announcements, discussions, privateDiscussions] = await Promise.all([
-      // Get unread announcements
+      // Get unread announcements for the user's class
       supabase
         .from('announcements')
-        .select(`
-          id,
-          title,
-          content,
-          created_at,
-          created_by,
-          profiles:created_by (username)
-        `)
+        .select('id,title,content,created_at,created_by')
         .gt('created_at', lastViewedAnnouncements.toISOString())
+        .eq('class_id', userClassId) // Filter by user's class
         .order('created_at', { ascending: false })
         .limit(10),
       
-      // Get unread discussions
+      // Get unread discussions (no join)
       supabase
         .from('discussions')
-        .select(`
-          id,
-          content,
-          created_at,
-          created_by,
-          profiles:created_by (username)
-        `)
+        .select('id,content,created_at,created_by')
         .gt('created_at', lastViewedDiscussions.toISOString())
-        .neq('created_by', userId)
+        .not('created_by', 'eq', userId)
         .order('created_at', { ascending: false })
         .limit(10),
       
-      // Get unread private discussions - fixed query syntax
+      // Get unread private discussions (no join)
       supabase
         .from('private_discussions')
-        .select(`
-          id,
-          content,
-          created_at,
-          created_by,
-          profiles:created_by (username)
-        `)
+        .select('id,content,created_at,created_by')
         .gt('created_at', lastViewedPrivateDiscussions.toISOString())
         .eq('recipient_id', userId)
-        .neq('created_by', userId)
+        .not('created_by', 'eq', userId)
         .order('created_at', { ascending: false })
         .limit(10)
     ]);
@@ -188,6 +205,7 @@ export const getUnreadMessages = async (userId: string, classId?: string): Promi
     
     // Process announcements
     if (announcements.data) {
+      console.log('Found announcements:', announcements.data.length);
       announcements.data.forEach(announcement => {
         messages.push({
           id: announcement.id,
@@ -196,7 +214,7 @@ export const getUnreadMessages = async (userId: string, classId?: string): Promi
           content: announcement.content,
           created_at: announcement.created_at,
           created_by: announcement.created_by,
-          sender_name: announcement.profiles?.username || 'Unknown'
+          sender_name: 'School Admin'
         });
       });
     }
@@ -211,7 +229,7 @@ export const getUnreadMessages = async (userId: string, classId?: string): Promi
           content: discussion.content,
           created_at: discussion.created_at,
           created_by: discussion.created_by,
-          sender_name: discussion.profiles?.username || 'Unknown'
+          sender_name: 'Unknown'
         });
       });
     }
@@ -226,7 +244,7 @@ export const getUnreadMessages = async (userId: string, classId?: string): Promi
           content: privateDiscussion.content,
           created_at: privateDiscussion.created_at,
           created_by: privateDiscussion.created_by,
-          sender_name: privateDiscussion.profiles?.username || 'Unknown'
+          sender_name: 'Unknown'
         });
       });
     }
@@ -249,6 +267,21 @@ export const markMessagesAsRead = (type: 'announcements' | 'discussions' | 'priv
 export const markAllMessagesAsRead = () => {
   setLastViewedTime('announcements');
   setLastViewedTime('discussions');
+  setLastViewedTime('private_discussions');
+};
+
+// Mark announcements as viewed
+export const markAnnouncementsAsViewed = () => {
+  setLastViewedTime('announcements');
+};
+
+// Mark discussions as viewed
+export const markDiscussionsAsViewed = () => {
+  setLastViewedTime('discussions');
+};
+
+// Mark private discussions as viewed
+export const markPrivateDiscussionsAsViewed = () => {
   setLastViewedTime('private_discussions');
 };
 

@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Logo } from '../components/Logo';
 import Tilt from 'react-parallax-tilt';
 import { useSession } from '../contexts/SessionContext';
+import { ThemeToggle } from '../components/ThemeToggle';
 
 export function Login() {
   const navigate = useNavigate();
@@ -19,11 +20,11 @@ export function Login() {
   }, [session, user, navigate]);
 
   useEffect(() => {
-    // Debug logging for auth state changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      console.log('Login.tsx: Auth state change', event, session);
-    });
-    return () => subscription.unsubscribe();
+    // Debug logging for auth state changes - REMOVED to prevent conflicts
+    // const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    //   console.log('Login.tsx: Auth state change', event, session);
+    // });
+    // return () => subscription.unsubscribe();
   }, []);
 
   const handleGoogleLogin = async () => {
@@ -77,6 +78,11 @@ export function Login() {
 
   return (
     <div className="relative min-h-screen flex items-center justify-center overflow-hidden bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800 px-4 sm:px-0">
+      {/* Theme Toggle Button */}
+      <div className="absolute top-4 right-4 z-50">
+        <ThemeToggle />
+      </div>
+
       {/* Enhanced Floating Shapes with better dark mode */}
       <div className="absolute inset-0 z-0 pointer-events-none">
         <div className="absolute top-10 left-10 w-40 h-40 bg-indigo-100 dark:bg-indigo-900/30 rounded-full blur-2xl animate-float-slow" />

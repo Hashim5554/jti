@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { supabase, testDatabaseConnection } from '../lib/supabase';
+import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import { supabase } from '../lib/supabase';
 import type { Profile } from '../types';
 
 interface SessionContextType {
@@ -22,8 +22,24 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [session, setSession] = useState<any>(null);
   const [user, setUser] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  
+  // Use refs to track state and prevent duplicate processing
+  const lastProcessedUserId = useRef<string | null>(null);
+  const lastProcessedEvent = useRef<string | null>(null);
+  const isProcessing = useRef(false);
+  const isInitialized = useRef(false);
+  const authSubscription = useRef<any>(null);
 
   const loadUserProfile = async (userId: string) => {
+    // Prevent duplicate profile loading
+    if (lastProcessedUserId.current === userId && isProcessing.current) {
+      console.log('SessionProvider: Skipping duplicate profile load for user:', userId);
+      return;
+    }
+    
+    isProcessing.current = true;
+    lastProcessedUserId.current = userId;
+    
     try {
       console.log('SessionProvider: Loading profile for user:', userId);
       
@@ -47,7 +63,6 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         // Just set a basic user object to show pending status
         const pendingUser: Profile = {
           id: userId,
-          email: currentSession?.user?.email || '',
           username: currentSession?.user?.email?.split('@')[0] || 'User',
           role: 'pending',
           created_at: new Date().toISOString(),
@@ -63,13 +78,14 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       // Set pending user status
       const pendingUser: Profile = {
         id: userId,
-        email: session?.user?.email || '',
         username: session?.user?.email?.split('@')[0] || 'User',
         role: 'pending',
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
       setUser(pendingUser);
+    } finally {
+      isProcessing.current = false;
     }
   };
 
@@ -101,20 +117,17 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         
         if (session?.user) {
           console.log('SessionProvider: initial session user', session.user);
-          
-          // Run connection test for existing sessions to catch corruption
-          console.log('SessionProvider: Running connection test for existing session...');
-          // Run connection test in background without blocking session load
-          setTimeout(async () => {
-            try {
-              await testDatabaseConnection();
-              console.log('SessionProvider: Connection test completed successfully');
-            } catch (error) {
-              console.error('SessionProvider: Connection test failed:', error);
-            }
-          }, 1000); // Wait 1 second after session load to run test
-          
           await loadUserProfile(session.user.id);
+          
+          // Mark as initialized and disable auth state changes
+          isInitialized.current = true;
+          console.log('SessionProvider: Initial authentication complete, disabling auth state changes');
+          
+          // Unsubscribe from auth state changes to prevent further disruptions
+          if (authSubscription.current) {
+            authSubscription.current.unsubscribe();
+            authSubscription.current = null;
+          }
         } else {
           setUser(null);
         }
@@ -138,49 +151,65 @@ export const SessionProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     loadSession();
 
-    // Listen for auth state changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (!mounted) return;
-      
-      console.log('SessionProvider: auth state change', event, session);
-      console.log('SessionProvider: event type:', event);
-      console.log('SessionProvider: session user:', session?.user?.id);
-      
-      setSession(session);
-      
-      if (session?.user) {
-        console.log('SessionProvider: auth state change user', session.user);
-        
-        // Run automatic connection test after login to prevent corruption
-        if (event === 'SIGNED_IN') {
-          console.log('SessionProvider: Running automatic connection test after login...');
-          // Run connection test in background without blocking login
-          setTimeout(async () => {
-            try {
-              await testDatabaseConnection();
-              console.log('SessionProvider: Connection test completed successfully');
-            } catch (error) {
-              console.error('SessionProvider: Connection test failed:', error);
-            }
-          }, 1000); // Wait 1 second after login to run test
+    // Only listen for auth state changes if not already initialized
+    if (!isInitialized.current) {
+      console.log('SessionProvider: Setting up auth state change listener');
+      const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+        if (!mounted || isInitialized.current) {
+          console.log('SessionProvider: Ignoring auth state change - already initialized or unmounted');
+          return;
         }
         
-        console.log('SessionProvider: About to load user profile...');
-        await loadUserProfile(session.user.id);
-        console.log('SessionProvider: User profile loaded successfully');
-      } else {
-        console.log('SessionProvider: No session user, setting user to null');
-        setUser(null);
-      }
+        console.log('SessionProvider: auth state change', event, session);
+        
+        // Create a unique event identifier
+        const eventId = `${event}-${session?.user?.id || 'no-user'}`;
+        
+        // Prevent processing duplicate events
+        if (lastProcessedEvent.current === eventId) {
+          console.log('SessionProvider: Ignoring duplicate event:', eventId);
+          return;
+        }
+        
+        lastProcessedEvent.current = eventId;
+        
+        // Only handle sign in/out events, ignore others
+        if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+          console.log('SessionProvider: Processing auth event:', event);
+          setSession(session);
+          
+          if (session?.user) {
+            console.log('SessionProvider: auth state change user', session.user);
+            await loadUserProfile(session.user.id);
+            
+            // Mark as initialized and disable further auth state changes
+            isInitialized.current = true;
+            console.log('SessionProvider: Authentication complete, disabling auth state changes');
+            
+            // Unsubscribe from auth state changes
+            if (subscription) {
+              subscription.unsubscribe();
+            }
+          } else {
+            setUser(null);
+          }
+          
+          setLoading(false);
+        } else {
+          console.log('SessionProvider: Ignoring non-sign in/out event:', event);
+        }
+      });
       
-      console.log('SessionProvider: Setting loading to false');
-      setLoading(false);
-    });
+      // Store the subscription for cleanup
+      authSubscription.current = subscription;
+    }
 
     return () => {
       mounted = false;
       clearTimeout(timeoutId);
-      subscription.unsubscribe();
+      if (authSubscription.current && typeof authSubscription.current.unsubscribe === 'function') {
+        authSubscription.current.unsubscribe();
+      }
     };
   }, []);
 

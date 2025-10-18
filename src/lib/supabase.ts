@@ -14,10 +14,15 @@ if (!supabaseUrl || !supabaseAnonKey) {
 const createWorkingClient = () => {
   return createClient<Database>(supabaseUrl, supabaseAnonKey, {
     auth: {
-      autoRefreshToken: true,
+      autoRefreshToken: false, // Disable automatic token refresh to prevent connection issues
       persistSession: true,
       detectSessionInUrl: true,
       storageKey: 'jtilms-auth-working' // Completely new storage key
+    },
+    global: {
+      headers: {
+        apikey: supabaseAnonKey,
+      },
     },
     realtime: {
       params: {
@@ -38,6 +43,11 @@ export const createFreshClient = () => {
       persistSession: false,
       detectSessionInUrl: false,
       storageKey: 'jtilms-test-auth' // Different storage key for testing
+    },
+    global: {
+      headers: {
+        apikey: supabaseAnonKey,
+      },
     }
   });
 };
@@ -103,33 +113,8 @@ export const isNotFoundError = (error: any) => {
 export const testDatabaseConnection = async () => {
   console.log('=== DATABASE CONNECTION TEST ===');
   
-  // Clear any conflicting Supabase storage first
-  console.log('0. Clearing conflicting Supabase storage...');
-  clearSupabaseStorage();
-  
-  // Check for other Supabase clients
-  console.log('0.5. Checking for other Supabase clients...');
-  try {
-    // Check if there are multiple clients in the global scope
-    const globalKeys = Object.keys(window);
-    const supabaseKeys = globalKeys.filter(key => key.includes('supabase') || key.includes('gotrue'));
-    if (supabaseKeys.length > 0) {
-      console.log('Found potential conflicting keys:', supabaseKeys);
-      // Try to clear them
-      supabaseKeys.forEach(key => {
-        try {
-          delete (window as any)[key];
-        } catch (e) {
-          // Ignore errors
-        }
-      });
-      console.log('Cleared conflicting global keys');
-    } else {
-      console.log('No conflicting global keys found');
-    }
-  } catch (error) {
-    console.log('Could not check global scope:', error);
-  }
+  // IMPORTANT: Diagnostics must be non-destructive. Do NOT clear storage
+  // or mutate the main client/environment. Use a fresh isolated client.
   
   // Test 0: Check Supabase configuration
   console.log('1. Checking Supabase configuration...');
@@ -258,7 +243,9 @@ export const testDatabaseConnection = async () => {
   // Test 4: Basic Supabase connection
   console.log('4. Testing basic Supabase connection...');
   try {
-    const connectionPromise = supabase.auth.getSession();
+    // Use a fresh client here as well to avoid touching the main session
+    const freshClient = createFreshClient();
+    const connectionPromise = freshClient.auth.getSession();
     const timeoutPromise = new Promise<never>((_, reject) => 
       setTimeout(() => reject(new Error('Connection timeout after 10 seconds')), 10000)
     );
@@ -270,22 +257,14 @@ export const testDatabaseConnection = async () => {
     console.log('Session error:', sessionError);
   } catch (error) {
     console.error('Connection test failed:', error);
-    console.log('Main client is still corrupted. Attempting complete reset...');
-    
-    // Try to reset the client completely
-    try {
-      resetSupabaseClient();
-      return false;
-    } catch (resetError) {
-      console.error('Reset failed:', resetError);
-      return false;
-    }
+    return false;
   }
 
   // Test 5: Simple query
   console.log('5. Testing simple query...');
   try {
-    const queryPromise = supabase.from('profiles').select('count').limit(1);
+    const freshClient = createFreshClient();
+    const queryPromise = freshClient.from('profiles').select('count').limit(1);
     const timeoutPromise = new Promise<never>((_, reject) => 
       setTimeout(() => reject(new Error('Query timeout after 10 seconds')), 10000)
     );

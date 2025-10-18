@@ -55,17 +55,20 @@ export function MessageNotifications() {
     }
   };
 
-  // Subscribe to real-time changes
+  // Subscribe to real-time changes - TEMPORARILY DISABLED to test auth issues
   useEffect(() => {
     if (!user) return;
     
     loadUnreadData();
     
-    const unsubscribe = subscribeToMessageChanges(user.id, () => {
-      loadUnreadData();
-    });
-
-    return unsubscribe;
+    // TEMPORARILY DISABLED: Real-time subscriptions
+    // const unsubscribe = subscribeToMessageChanges(user.id, () => {
+    //   loadUnreadData();
+    // });
+    // return unsubscribe;
+    
+    // Return empty cleanup function
+    return () => {};
   }, [user]);
 
   // Toggle dropdown

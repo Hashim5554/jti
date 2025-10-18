@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../contexts/SessionContext';
 import { useTheme } from '../hooks/useTheme';
-import { markMessagesAsRead } from '../lib/messageTracking';
+import { markMessagesAsRead, markAnnouncementsAsViewed } from '../lib/messageTracking';
 import { 
   Megaphone, Plus, Trash2, Edit, ChevronLeft, ChevronRight as ChevronRightIcon,
   Search, Sparkles, Trophy, User, Calendar, X
@@ -225,7 +225,9 @@ export function Announcements() {
   // Mark announcements as read when user visits the page
   useEffect(() => {
     if (user) {
-      markMessagesAsRead('announcements');
+      // Removed automatic marking as read - let user view announcements in notifications modal
+      // markMessagesAsRead('announcements');
+      // markAnnouncementsAsViewed();
     }
   }, [user]);
 
